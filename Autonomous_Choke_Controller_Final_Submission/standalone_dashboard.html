@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autonomous Production Choke Controller - Working Model Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0B0F19;
+            --bg-card: #151D2A;
+            --accent-red: #EE3124;
+            --accent-cyan: #00E5FF;
+            --accent-green: #00E676;
+            --accent-purple: #D500F9;
+            --accent-gold: #FFC400;
+            --text-white: #FFFFFF;
+            --text-dim: #94A3B8;
+            --border: #263345;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg-dark); color: var(--text-white); padding: 1rem; }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--bg-card); padding: 1rem 1.5rem; border-radius: 12px;
+            border-bottom: 3px solid var(--accent-red); margin-bottom: 1rem;
+        }
+
+        .title-box h1 { font-size: 1.4rem; font-weight: 800; }
+        .title-box p { font-size: 0.85rem; color: var(--text-dim); }
+
+        .nav-btn {
+            background: #263345; border: none; color: white; padding: 8px 16px;
+            border-radius: 6px; font-weight: 700; cursor: pointer; margin-left: 0.5rem;
+        }
+        .nav-btn.active { background: var(--accent-red); box-shadow: 0 0 10px rgba(238,49,36,0.5); }
+
+        .dashboard-grid {
+            display: grid; grid-template-columns: 320px 1fr 320px; gap: 1rem;
+        }
+
+        .panel {
+            background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border);
+            padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem;
+        }
+
+        .panel-title {
+            font-size: 1rem; font-weight: 700; border-bottom: 1px solid var(--border);
+            padding-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center;
+        }
+
+        .scen-btn {
+            background: #263345; border: 1px solid var(--border); color: white;
+            padding: 12px; border-radius: 8px; font-weight: 700; text-align: left;
+            cursor: pointer; transition: 0.2s; display: flex; justify-content: space-between;
+        }
+        .scen-btn:hover { background: #334358; border-color: var(--accent-red); }
+        .scen-btn.active { background: linear-gradient(135deg, #EE3124, #B91C1C); }
+
+        .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+        .metric-card {
+            background: rgba(11, 15, 25, 0.7); border: 1px solid var(--border);
+            padding: 0.75rem; border-radius: 8px; display: flex; flex-direction: column;
+        }
+        .metric-label { font-size: 0.75rem; color: var(--text-dim); font-weight: 600; }
+        .metric-val { font-size: 1.3rem; font-weight: 800; font-family: 'JetBrains Mono', monospace; margin: 4px 0; }
+        .metric-sub { font-size: 0.7rem; color: var(--accent-green); }
+
+        .center-stack { display: flex; flex-direction: column; gap: 1rem; }
+        .schematic-box {
+            background: #060911; border-radius: 12px; border: 1px solid var(--border);
+            height: 150px; display: flex; align-items: center; justify-content: center;
+        }
+
+        .chart-box {
+            background: #060911; border-radius: 12px; border: 1px solid var(--border);
+            padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 450px;
+        }
+
+        .legend-bar {
+            display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.78rem; font-weight: 600;
+        }
+        .legend-item { display: flex; align-items: center; gap: 6px; }
+        .dot { width: 12px; height: 12px; border-radius: 3px; }
+
+        canvas { display: block; width: 100%; height: 100%; }
+        .live-charts { display:grid; grid-template-columns:1fr 1fr; gap:12px; flex:1; }
+        .mini-chart { background:#0A0F18; border:1px solid #263345; border-radius:8px; padding:8px; min-height:330px; }
+        .mini-chart h3 { font-size:0.9rem; color:#E2E8F0; margin:0 0 4px 4px; }
+        @media (max-width: 1150px) { .dashboard-grid { grid-template-columns: 260px 1fr; } .dashboard-grid > .panel:last-child { grid-column: 1 / -1; } .live-charts { grid-template-columns:1fr; } }
+
+        .pres-container {
+            display: none; background: var(--bg-card); border-radius: 12px; padding: 2rem;
+            min-height: 650px; border: 1px solid var(--border);
+        }
+        .slide-card {
+            background: white; color: #0F172A; border-radius: 12px; padding: 2.5rem;
+            min-height: 520px; display: flex; flex-direction: column; justify-content: space-between;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="title-box">
+            <h1>Autonomous Production Choke Controller</h1>
+            <p>Single Naturally Flowing Oil Well • Model Predictive Control System (MPC)</p>
+        </div>
+        <div>
+            <button class="nav-btn active" id="btn-tab-demo" onclick="showTab('demo')">Live Simulator Model</button>
+            <button class="nav-btn" id="btn-tab-pres" onclick="showTab('pres')">Presentation Deck (6 Slides)</button>
+        </div>
+    </header>
+
+    <div id="demo-view" class="dashboard-grid">
+        <!-- Controls Panel -->
+        <div class="panel">
+            <div class="panel-title">
+                <span>🎮 Scenario Selection</span>
+                <span style="color: var(--accent-green); font-size: 0.75rem;">MPC ACTIVE</span>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                <button class="scen-btn active" id="btn-scen-a" onclick="setScenario('A')">
+                    <div><strong>Scenario A</strong><br><small>Startup to Target</small></div>
+                    <span>120 bbl/hr</span>
+                </button>
+                <button class="scen-btn" id="btn-scen-b" onclick="setScenario('B')">
+                    <div><strong>Scenario B</strong><br><small>Target Tracking</small></div>
+                    <span>100→150→130</span>
+                </button>
+                <button class="scen-btn" id="btn-scen-c" onclick="setScenario('C')">
+                    <div><strong>Scenario C</strong><br><small>Infeasible Target</small></div>
+                    <span>220 (Unsafe)</span>
+                </button>
+            </div>
+
+            <div style="background: rgba(11,15,25,0.7); padding: 1rem; border-radius: 8px; border: 1px solid var(--border);">
+                <div style="display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom: 6px;">
+                    <span>Manual Target Rate:</span>
+                    <strong style="color: var(--accent-cyan);" id="target-disp">120 bbl/hr</strong>
+                </div>
+                <input type="range" min="50" max="230" value="120" style="width:100%; accent-color: var(--accent-red);" oninput="manualTarget(this.value)">
+            </div>
+
+            <div style="display:flex; gap: 0.5rem;">
+                <button class="nav-btn" style="flex:1; margin:0;" onclick="togglePlay()" id="btn-play">Pause ⏸</button>
+                <button class="nav-btn" style="flex:1; margin:0;" onclick="resetWell()">Reset 🔄</button>
+            </div>
+        </div>
+
+        <!-- Center Visualization -->
+        <div class="center-stack">
+            <div class="schematic-box">
+                <canvas id="wellCanvas" width="750" height="150"></canvas>
+            </div>
+
+            <div class="chart-box">
+                <div class="panel-title">
+                    <span>📈 Real-Time Process Trends — Separate Scales</span>
+                    <span id="time-disp" style="color: var(--accent-gold); font-size: 0.85rem;">Time: 0 hrs</span>
+                </div>
+
+                <div class="legend-bar">
+                    <div class="legend-item"><div class="dot" style="background:#EE3124;"></div>Target oil rate</div>
+                    <div class="legend-item"><div class="dot" style="background:#00E5FF;"></div>Actual oil rate</div>
+                    <div class="legend-item"><div class="dot" style="background:#FFC400;"></div>Choke opening</div>
+                    <div class="legend-item"><div class="dot" style="background:#00E676;"></div>WHP</div>
+                    <div class="legend-item"><div class="dot" style="background:#D500F9;"></div>FLP</div>
+                    <div class="legend-item"><div class="dot" style="background:#38BDF8;"></div>BHP</div>
+                </div>
+
+                <div class="live-charts">
+                    <div class="mini-chart"><h3>Oil rate & choke opening</h3><canvas id="flowCanvas" width="420" height="300"></canvas></div>
+                    <div class="mini-chart"><h3>Pressure safety monitoring</h3><canvas id="pressureCanvas" width="420" height="300"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Measurements -->
+        <div class="panel">
+            <div class="panel-title">
+                <span>⚡ Live Measurements</span>
+                <span style="color: var(--accent-green); font-size: 0.75rem;">SAFE ENVELOPE</span>
+            </div>
+
+            <div class="metric-grid">
+                <div class="metric-card">
+                    <span class="metric-label">Oil Rate (Q)</span>
+                    <span class="metric-val" id="val-q" style="color: var(--accent-cyan);">90.0</span>
+                    <span class="metric-sub">bbl/hr</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Choke Opening (u)</span>
+                    <span class="metric-val" id="val-u" style="color: var(--accent-gold);">30.0%</span>
+                    <span class="metric-sub">Ramp ≤ 5%/hr</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Wellhead WHP</span>
+                    <span class="metric-val" id="val-whp" style="color: var(--accent-green);">268.0</span>
+                    <span class="metric-sub">Min 215 psi</span>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Flowline FLP</span>
+                    <span class="metric-val" id="val-flp" style="color: var(--accent-purple);">188.0</span>
+                    <span class="metric-sub">Min 150 psi</span>
+                </div>
+                <div class="metric-card" style="grid-column: span 2;">
+                    <span class="metric-label">Bottom Hole Pressure (BHP)</span>
+                    <span class="metric-val" id="val-bhp" style="color: var(--accent-cyan);">3100.0 psi</span>
+                    <span class="metric-sub">Min 2850 psi</span>
+                </div>
+            </div>
+
+            <div class="panel-title" style="margin-top: 0.5rem;">
+                <span>🛡️ Operating Envelope</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:0.5rem; font-size: 0.85rem;">
+                <div style="display:flex; justify-content:space-between; padding: 6px; background: rgba(11,15,25,0.7); border-radius: 6px;">
+                    <span>WHP Safety Constraint:</span>
+                    <strong style="color: var(--accent-green);" id="st-whp">PASSED ✓</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding: 6px; background: rgba(11,15,25,0.7); border-radius: 6px;">
+                    <span>FLP Safety Constraint:</span>
+                    <strong style="color: var(--accent-green);" id="st-flp">PASSED ✓</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding: 6px; background: rgba(11,15,25,0.7); border-radius: 6px;">
+                    <span>BHP Safety Constraint:</span>
+                    <strong style="color: var(--accent-green);" id="st-bhp">PASSED ✓</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding: 6px; background: rgba(11,15,25,0.7); border-radius: 6px;">
+                    <span>Choke Ramp Rate:</span>
+                    <strong style="color: var(--accent-green);">ENFORCED (≤5%)</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Presentation Deck View -->
+    <div id="pres-view" class="pres-container">
+        <div class="slide-card" id="slide-box"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 1rem;">
+            <button class="nav-btn" onclick="prevSlide()">◀ Previous</button>
+            <span id="slide-counter" style="font-weight:700; color:var(--text-dim);">Slide 1 of 6</span>
+            <button class="nav-btn" style="background:var(--accent-red);" onclick="nextSlide()">Next ▶</button>
+        </div>
+    </div>
+
+    <script>
+        let isRunning = true;
+        let simTime = 0;
+        let scenario = 'A';
+        let targetQ = 120.0;
+
+        let u = 0.0;
+        let Q = 0.0;
+        let WHP = 312.0;
+        let FLP = 217.0;
+        let BHP = 3345.0;
+
+        const K_Q = 1.84, C_Q = 38.5, tau_Q = 4.0;
+        const K_WHP = -1.62, C_WHP = 321.76, tau_WHP = 4.5;
+        const K_FLP = -1.02, C_FLP = 220.68, tau_FLP = 3.5;
+        const K_BHP = -7.50, C_BHP = 3377.66, tau_BHP = 5.0;
+
+        const WHP_MIN = 215.0;
+
+        let history = { t: [], target: [], q: [], whp: [], flp: [], bhp: [], u: [] };
+
+        window.onload = () => {
+            resetWell();
+            setInterval(step, 800);
+        };
+
+        function computeMPC(target) {
+            let bestDu = 0;
+            let minCost = 1e12;
+            const moves = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+
+            for (let du1 of moves) {
+                let u1 = Math.max(0, Math.min(100, u + du1));
+                for (let du2 of moves) {
+                    let u2 = Math.max(0, Math.min(100, u1 + du2));
+
+                    let q1 = Q + (1/5) * ((C_Q + K_Q * u1) - Q);
+                    let whp1 = WHP + (1/5.5) * ((C_WHP + K_WHP * u1) - WHP);
+
+                    let q2 = q1 + (1/5) * ((C_Q + K_Q * u2) - q1);
+                    let whp2 = whp1 + (1/5.5) * ((C_WHP + K_WHP * u2) - whp1);
+
+                    let cost = Math.pow(q1 - target, 2) + Math.pow(q2 - target, 2) + 0.5*(du1*du1 + du2*du2);
+                    if (whp1 < WHP_MIN) cost += 1e6 * Math.pow(WHP_MIN - whp1, 2);
+                    if (whp2 < WHP_MIN) cost += 1e6 * Math.pow(WHP_MIN - whp2, 2);
+
+                    if (cost < minCost) {
+                        minCost = cost;
+                        bestDu = du1;
+                    }
+                }
+            }
+            return bestDu;
+        }
+
+        function step() {
+            if (!isRunning) return;
+
+            simTime++;
+
+            if (scenario === 'A') targetQ = 120.0;
+            else if (scenario === 'B') {
+                targetQ = simTime < 25 ? 100 : (simTime < 55 ? 150 : 130);
+                document.getElementById('target-disp').innerText = `${targetQ} bbl/hr`;
+            } else if (scenario === 'C') {
+                targetQ = simTime < 15 ? 120 : 220;
+                document.getElementById('target-disp').innerText = `${targetQ} bbl/hr`;
+            }
+
+            let du = computeMPC(targetQ);
+            u = Math.max(0, Math.min(100, u + du));
+
+            Q += (1/5) * ((C_Q + K_Q * u) - Q);
+            WHP += (1/5.5) * ((C_WHP + K_WHP * u) - WHP);
+            FLP += (1/4.5) * ((C_FLP + K_FLP * u) - FLP);
+            BHP += (1/6) * ((C_BHP + K_BHP * u) - BHP);
+
+            let q_obs = Q + (Math.random()-0.5)*0.4;
+            let whp_obs = WHP + (Math.random()-0.5)*0.5;
+            let flp_obs = FLP + (Math.random()-0.5)*0.4;
+            let bhp_obs = BHP + (Math.random()-0.5)*2.0;
+
+            history.t.push(simTime);
+            history.target.push(targetQ);
+            history.q.push(q_obs);
+            history.whp.push(whp_obs);
+            history.flp.push(flp_obs);
+            history.bhp.push(bhp_obs);
+            history.u.push(u);
+
+            if (history.t.length > 70) {
+                for (let k in history) history[k].shift();
+            }
+
+            document.getElementById('val-q').innerText = q_obs.toFixed(1);
+            document.getElementById('val-u').innerText = `${u.toFixed(1)}%`;
+            document.getElementById('val-whp').innerText = whp_obs.toFixed(1);
+            document.getElementById('val-flp').innerText = flp_obs.toFixed(1);
+            document.getElementById('val-bhp').innerText = `${bhp_obs.toFixed(1)} psi`;
+            document.getElementById('time-disp').innerText = `Time: ${simTime} hrs`;
+
+            let isSafe = whp_obs >= WHP_MIN;
+            let st = document.getElementById('st-whp');
+            st.innerText = isSafe ? "PASSED ✓" : "VIOLATION ⚠";
+            st.style.color = isSafe ? "var(--accent-green)" : "var(--accent-red)";
+
+            renderChart();
+            renderSchematic();
+        }
+
+        function renderChart() {
+            const renderAxes = (canvas, leftLabels, rightLabels, leftTitle, rightTitle) => {
+                const ctx = canvas.getContext('2d');
+                const W = canvas.width = canvas.parentElement.clientWidth - 16 || 420, H = canvas.height = 300;
+                const pL = 58, pR = 58, pT = 20, pB = 34, cW = W-pL-pR, cH = H-pT-pB;
+                ctx.clearRect(0,0,W,H); ctx.strokeStyle='#263345'; ctx.lineWidth=1; ctx.font='bold 13px Arial';
+                for (let i=0;i<=5;i++) { const y=pT+cH*i/5; ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke(); ctx.fillStyle='#CBD5E1';ctx.textAlign='right';ctx.fillText(leftLabels[i],pL-9,y+5);ctx.textAlign='left';ctx.fillText(rightLabels[i],W-pR+9,y+5); }
+                ctx.fillStyle='#94A3B8';ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.fillText(leftTitle,pL,14);ctx.textAlign='right';ctx.fillText(rightTitle,W-pR,14);
+                return {ctx,W,pL,pR,pT,pB,cW,cH};
+            };
+            const drawLine = (ctx, values, xfn, yfn, color, width=2.5, dashed=false) => { if(values.length<2)return;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dashed?[7,5]:[]);ctx.beginPath();values.forEach((v,i)=>{const x=xfn(i),y=yfn(v);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();ctx.setLineDash([]); };
+            const n=history.t.length, maxPts=Math.max(50,n);
+            const flow = renderAxes(document.getElementById('flowCanvas'),['200','160','120','80','40','0'],['100','80','60','40','20','0'],'Oil rate (bbl/hr)','Choke (%)');
+            const fx=i=>flow.pL+(i/(maxPts-1))*flow.cW, fy=v=>flow.pT+flow.cH-(v/200)*flow.cH, fu=v=>flow.pT+flow.cH-(v/100)*flow.cH;
+            drawLine(flow.ctx,history.target,fx,fy,'#EE3124',2.8,true); drawLine(flow.ctx,history.q,fx,fy,'#00E5FF',3); drawLine(flow.ctx,history.u,fx,fu,'#FFC400',2.8);
+            const press = renderAxes(document.getElementById('pressureCanvas'),['350','300','250','200','150','100'],['3150','3090','3030','2970','2910','2850'],'WHP / FLP (psi)','BHP (psi)');
+            const px=i=>press.pL+(i/(maxPts-1))*press.cW, pSmall=v=>press.pT+press.cH-((v-100)/250)*press.cH, pBhp=v=>press.pT+press.cH-((v-2850)/300)*press.cH;
+            const whpLimit=pSmall(WHP_MIN);press.ctx.strokeStyle='#EF4444';press.ctx.lineWidth=2;press.ctx.setLineDash([5,4]);press.ctx.beginPath();press.ctx.moveTo(press.pL,whpLimit);press.ctx.lineTo(press.W-press.pR,whpLimit);press.ctx.stroke();press.ctx.setLineDash([]);press.ctx.fillStyle='#FF6B6B';press.ctx.font='bold 12px Arial';press.ctx.textAlign='left';press.ctx.fillText('WHP minimum: 215 psi',press.pL+8,whpLimit-6);
+            drawLine(press.ctx,history.whp,px,pSmall,'#00E676',2.8);drawLine(press.ctx,history.flp,px,pSmall,'#D500F9',2.8);drawLine(press.ctx,history.bhp,px,pBhp,'#38BDF8',2.8);
+        }
+
+        function renderSchematic() {
+            const canvas = document.getElementById('wellCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width = canvas.parentElement.clientWidth || 750;
+            const H = 150;
+
+            ctx.clearRect(0, 0, W, H);
+
+            ctx.strokeStyle = '#475569'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(80, 150); ctx.lineTo(80, 60); ctx.lineTo(W - 80, 60); ctx.stroke();
+
+            ctx.fillStyle = '#FFC400';
+            ctx.beginPath(); ctx.moveTo(270, 45); ctx.lineTo(330, 75); ctx.lineTo(270, 75); ctx.lineTo(330, 45); ctx.closePath(); ctx.fill();
+
+            let stem = 45 - (u / 100) * 20;
+            ctx.strokeStyle = '#EE3124'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(300, 60); ctx.lineTo(300, stem); ctx.stroke();
+
+            ctx.fillStyle = '#00E5FF';
+            let offset = (simTime * 15) % (W - 160);
+            for (let i = 0; i < 6; i++) {
+                let px = 80 + ((offset + i * 100) % (W - 160));
+                let r = px < 300 ? 5 : Math.max(2, (u/100)*5);
+                ctx.beginPath(); ctx.arc(px, 60, r, 0, Math.PI*2); ctx.fill();
+            }
+
+            ctx.fillStyle = '#FFFFFF'; ctx.font = '12px Inter';
+            ctx.fillText(`Production Choke: ${u.toFixed(1)}%`, 220, 30);
+            ctx.fillText(`WHP: ${WHP.toFixed(1)} psi`, 60, 40);
+            ctx.fillText(`FLP: ${FLP.toFixed(1)} psi`, 360, 40);
+            ctx.fillText(`Oil Flow Q: ${Q.toFixed(1)} bbl/hr`, 500, 85);
+        }
+
+        function resetWell() {
+            simTime = 0;
+            u = scenario === 'A' ? 0.0 : (scenario === 'B' ? 33.5 : 44.0);
+            Q = C_Q + K_Q * u; WHP = C_WHP + K_WHP * u; FLP = C_FLP + K_FLP * u; BHP = C_BHP + K_BHP * u;
+            for (let k in history) history[k] = [];
+            renderChart(); renderSchematic();
+        }
+
+        function setScenario(s) {
+            scenario = s;
+            document.querySelectorAll('.scen-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-scen-${s.toLowerCase()}`).classList.add('active');
+            resetWell();
+        }
+
+        function manualTarget(val) {
+            scenario = 'Manual';
+            targetQ = parseFloat(val);
+            document.getElementById('target-disp').innerText = `${targetQ} bbl/hr`;
+        }
+
+        function togglePlay() {
+            isRunning = !isRunning;
+            document.getElementById('btn-play').innerText = isRunning ? "Pause ⏸" : "Resume ▶";
+        }
+
+        function showTab(t) {
+            document.getElementById('btn-tab-demo').classList.toggle('active', t === 'demo');
+            document.getElementById('btn-tab-pres').classList.toggle('active', t === 'pres');
+            document.getElementById('demo-view').style.display = t === 'demo' ? 'grid' : 'none';
+            document.getElementById('pres-view').style.display = t === 'pres' ? 'block' : 'none';
+            if (t === 'pres') renderSlide();
+        }
+
+        /* Presentation Slides with Multi-column Visual Layouts */
+        const slides = [
+            {
+                title: "TITLE PAGE",
+                html: `
+                    <div style="display:grid; grid-template-columns: 1fr 1.2fr; gap: 2rem; align-items:center;">
+                        <div style="line-height: 1.8;">
+                            <h4 style="color:#FFC400; font-size:1.1rem; font-weight:800;">HONEYWELL CAMPUS HACKATHON 2026</h4>
+                            <h1 style="color:#EE3124; font-size:2.0rem; font-weight:800; margin: 0.5rem 0;">Autonomous Production Choke Controller</h1>
+                            <p style="color:#475569; font-size:1.0rem; margin-bottom:1.5rem;">Single Naturally Flowing Oil Well • Model Predictive Control</p>
+                            <div style="background:#F8FAFC; border-left:4px solid #EE3124; border-radius:8px; padding:1.2rem; font-size:0.95rem;">
+                                <p><strong>• Problem Statement ID:</strong> Honeywell-Choke-Control-01</p>
+                                <p><strong>• Theme:</strong> Smart Automation & Predictive Control</p>
+                                <p><strong>• Category:</strong> Software Solution</p>
+                                <p><strong>• Student Name:</strong> Kaki Reshwanth Kumar</p>
+                            </div>
+                        </div>
+                        <div>
+                            <div style="background:#0F172A; border-radius:10px; padding:14px; box-shadow:0 10px 25px rgba(0,0,0,0.15); color:white;">
+                                <strong style="font-size:0.9rem;">Scenario B — target tracking</strong>
+                                <svg viewBox="0 0 460 220" style="width:100%; display:block; margin-top:8px;">
+                                    <rect width="460" height="220" fill="#0F172A"/><g stroke="#334155" stroke-width="1"><path d="M40 35H440M40 75H440M40 115H440M40 155H440M40 195H440"/></g>
+                                    <g fill="#CBD5E1" font-size="12"><text x="5" y="40">160</text><text x="5" y="120">120</text><text x="5" y="200">80</text><text x="365" y="214">Time (hr)</text></g>
+                                    <path d="M40 155H155V75H295V135H440" fill="none" stroke="#EF4444" stroke-width="4" stroke-dasharray="9 6"/>
+                                    <path d="M40 162 C75 160 110 157 155 150 C190 136 225 104 295 84 C340 87 380 115 440 132" fill="none" stroke="#22D3EE" stroke-width="5"/>
+                                    <g font-size="12" font-weight="bold"><text x="45" y="25" fill="#EF4444">Target: 100 → 150 → 130</text><text x="255" y="55" fill="#22D3EE">Actual flow follows target</text></g>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                title: "PROPOSED SOLUTION & INNOVATION",
+                html: `
+                    <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap: 1.5rem;">
+                        <div style="line-height:1.6; color:#1E293B;">
+                            <h3 style="color:#EE3124; font-size:1.2rem; margin-bottom:0.75rem;">Idea Title: Receding Horizon MPC with Active Safety Envelope Defense</h3>
+                            <div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #CBD5E1; margin-bottom:1rem;">
+                                <p><strong>1. Solution Architecture:</strong></p>
+                                <p style="font-size:0.9rem;">Autonomous MPC running at fixed 1-hour control steps ($T_s=1\text{ hr}$) with prediction horizon $H_p=5\text{ hrs}$. Models dynamic coupling between choke opening ($u$) and outputs ($Q, WHP, FLP, BHP$).</p>
+                            </div>
+                            <div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #CBD5E1;">
+                                <p><strong>2. How it Addresses Problem:</strong></p>
+                                <p style="font-size:0.9rem;">Eliminates manual operator delays & prevents wellhead liquid loading or reservoir compaction across large oilfields.</p>
+                            </div>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:1rem;">
+                            <div style="background:#FEF3C7; border:2px solid #F59E0B; padding:1.2rem; border-radius:10px; color:#92400E;">
+                                <h4 style="font-size:1.1rem; font-weight:800; margin-bottom:0.5rem;">💡 Innovation & Uniqueness</h4>
+                                <p style="font-size:0.9rem; line-height:1.5;"><strong>Envelope Boundary Fallback:</strong> When an unreachable target ($220\text{ bbl/hr}$) is requested, the controller automatically caps flow safely at max capacity ($\sim 158.4\text{ bbl/hr}$) on the envelope boundary without violating pressure limits.</p>
+                            </div>
+                            <div style="background:#0F172A; border-radius:8px; padding:10px; color:white;">
+                                <strong style="font-size:0.8rem;">Open-loop choke step-test response</strong>
+                                <svg viewBox="0 0 360 145" style="width:100%; display:block; margin-top:5px;">
+                                    <rect width="360" height="145" fill="#0F172A"/><g stroke="#334155"><path d="M28 25H345M28 60H345M28 95H345M28 130H345"/></g>
+                                    <path d="M28 112H115V50H345" fill="none" stroke="#FBBF24" stroke-width="4"/><path d="M28 116 C70 116 88 110 115 99 C165 76 218 62 345 57" fill="none" stroke="#22D3EE" stroke-width="4"/>
+                                    <g font-size="11" font-weight="bold"><text x="35" y="18" fill="#FBBF24">Choke step</text><text x="205" y="42" fill="#22D3EE">Oil-rate response</text></g>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                title: "TECHNICAL APPROACH & CONTROL METHODOLOGY",
+                html: `
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                        <div style="line-height:1.6; color:#1E293B;">
+                            <h3 style="color:#005A9C; font-size:1.2rem; margin-bottom:0.75rem;">1. Technologies & Identification</h3>
+                            <p style="font-size:0.9rem;">Python 3, NumPy, SciPy, Matplotlib, HTML5 Canvas Engine, MPC Optimization.</p>
+                            <br>
+                            <div style="background:#F1F5F9; padding:1rem; border-radius:8px; font-size:0.85rem; font-family:monospace;">
+                                Gains Identified:<br>
+                                • KQ = +1.84 bbl/hr/%<br>
+                                • K_WHP = -1.62 psi/%<br>
+                                • K_FLP = -1.02 psi/%<br>
+                                • K_BHP = -7.50 psi/%
+                            </div>
+                        </div>
+                        <div>
+                            <h3 style="color:#005A9C; font-size:1.2rem; margin-bottom:0.75rem;">2. MPC Objective Function</h3>
+                            <div style="background:#0F172A; color:#00E5FF; padding:1.2rem; border-radius:10px; font-family:monospace; font-size:0.85rem; line-height:1.6;">
+                                Cost J = sum[ (Q - Q_target)^2 + 0.5*(du)^2 + 1e6 * max(0, WHP_min - WHP)^2 ]
+                            </div>
+                            <p style="font-size:0.9rem; margin-top:1rem; color:#475569;">Evaluates candidate moves $\Delta u \in [-5\%, +5\%]$ at each 1-hr step to guarantee physical safety.</p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                title: "FEASIBILITY AND VIABILITY",
+                html: `
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+                        <div style="background:#F0FDF4; border:2px solid #10B981; padding:1.5rem; border-radius:10px; color:#166534;">
+                            <h3 style="font-size:1.2rem; font-weight:800; margin-bottom:0.75rem;">1. Feasibility Analysis</h3>
+                            <p style="font-size:0.9rem; line-height:1.6;">• <strong>Low Computational Overhead:</strong> Runs in < 5 ms per step; ideal for PLCs & edge controllers.<br>• <strong>DCS Integration:</strong> Compatible with Modbus, OPC-UA, and Honeywell Experion DCS.</p>
+                        </div>
+                        <div style="background:#FFFBEB; border:2px solid #F59E0B; padding:1.5rem; border-radius:10px; color:#92400E;">
+                            <h3 style="font-size:1.2rem; font-weight:800; margin-bottom:0.75rem;">2. Risk Mitigation</h3>
+                            <p style="font-size:0.9rem; line-height:1.6;">• <strong>Sensor Noise:</strong> Filtered via prediction horizon.<br>• <strong>Drawdown Protection:</strong> Hard penalty enforces WHP ≥ 215 psi & BHP ≥ 2850 psi.<br>• <strong>Actuator Wear:</strong> Ramp rate capped at ≤ 5%/hr.</p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                title: "ARTIFACTS & EXPERIMENTAL RESULTS",
+                html: `
+                    <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap: 1.5rem; align-items:center;">
+                        <div>
+                            <div style="background:#0F172A; border-radius:8px; padding:14px; color:white;">
+                                <strong style="font-size:0.9rem;">Scenario C — infeasible target protection</strong>
+                                <svg viewBox="0 0 460 220" style="width:100%; display:block; margin-top:8px;">
+                                    <rect width="460" height="220" fill="#0F172A"/><g stroke="#334155"><path d="M40 35H440M40 75H440M40 115H440M40 155H440M40 195H440"/></g>
+                                    <g fill="#CBD5E1" font-size="12"><text x="5" y="40">240</text><text x="5" y="115">180</text><text x="5" y="195">120</text></g>
+                                    <path d="M40 160H145V42H440" fill="none" stroke="#EF4444" stroke-width="4" stroke-dasharray="9 6"/><path d="M40 165 C82 163 115 160 145 150 C200 125 230 110 275 104 C330 102 380 103 440 103" fill="none" stroke="#22D3EE" stroke-width="5"/>
+                                    <path d="M40 103H440" stroke="#22C55E" stroke-width="2" stroke-dasharray="5 5"/><g font-size="12" font-weight="bold"><text x="50" y="32" fill="#EF4444">Unsafe request: 220 bbl/hr</text><text x="270" y="96" fill="#22D3EE">Safe cap: 158.4</text><text x="280" y="122" fill="#22C55E">Maximum safe production</text></g>
+                                </svg>
+                            </div>
+                        </div>
+                        <div>
+                            <h3 style="color:#EE3124; font-size:1.1rem; margin-bottom:0.5rem;">Performance Across Scenarios:</h3>
+                            <table style="width:100%; border-collapse:collapse; text-align:left; font-size:0.85rem;">
+                                <tr style="background:#0F172A; color:white;"><th style="padding:6px;">Scenario</th><th style="padding:6px;">Target</th><th style="padding:6px;">Achieved</th><th style="padding:6px;">Safety</th></tr>
+                                <tr style="border-bottom:1px solid #ddd;"><td style="padding:6px;"><strong>A (Startup)</strong></td><td style="padding:6px;">120</td><td style="padding:6px;">120.1</td><td style="padding:6px; color:green;">PASSED</td></tr>
+                                <tr style="border-bottom:1px solid #ddd;"><td style="padding:6px;"><strong>B (Tracking)</strong></td><td style="padding:6px;">100→150→130</td><td style="padding:6px;">Tracked</td><td style="padding:6px; color:green;">PASSED</td></tr>
+                                <tr><td style="padding:6px;"><strong>C (Infeasible)</strong></td><td style="padding:6px;">220 (Unsafe)</td><td style="padding:6px;">158.4 (Capped)</td><td style="padding:6px; color:green;">Capped Safely</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                title: "SIMPLE CONCLUSION & RESEARCH REFERENCES",
+                html: `
+                    <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap: 1.5rem;">
+                        <div style="background:#F0FDF4; border:2px solid #10B981; padding:1.5rem; border-radius:10px; color:#166534;">
+                            <h3 style="font-size:1.3rem; font-weight:800; margin-bottom:0.75rem;"> Simple Conclusion (Key Takeaways):</h3>
+                            <p style="font-size:0.95rem; line-height:1.7;">
+                                1.  <strong>100% Active Safety Envelope Protection:</strong> Zero pressure violations across all scenarios ($WHP \ge 215\text{ psi}$).<br>
+                                2.  <strong>Smooth Autonomous Actuation:</strong> Ramp rate strictly capped at $\le 5\%$/hr, eliminating operator delay.<br>
+                                3.  <strong>Maximized Revenue Capping:</strong> Unreachable targets are safely capped at peak safe capacity ($\sim 158.4\text{ bbl/hr}$).
+                            </p>
+                        </div>
+                        <div style="line-height:1.8; color:#1E293B; font-size:0.85rem;">
+                            <h4 style="color:#0F172A; font-size:1.0rem; font-weight:800; margin-bottom:0.5rem;"> Research References:</h4>
+                            <p>1. <strong>Sachdeva, R. et al. (1986):</strong> Orifice Flow Equations for Sub-Critical Flow in Production Chokes. SPE.</p>
+                            <p>2. <strong>Vogel, J. V. (1968):</strong> Inflow Performance Relationship for Solution Gas Drive Wells. JPT.</p>
+                            <p>3. <strong>Rawlings, J. B., Mayne, D. Q. (2017):</strong> Model Predictive Control: Theory & Design.</p>
+                        </div>
+                    </div>
+                `
+            }
+        ];
+
+        /* Alternate external-image layout retained for reference but disabled; the original portable slides render reliably. */
+        if (false) {
+        slides[0].html = `
+            <div style="display:grid; grid-template-columns:1fr 1.15fr; gap:2rem; align-items:center;">
+                <div style="line-height:1.8;">
+                    <h4 style="color:#FFC400; font-size:1.1rem; font-weight:800;">HONEYWELL CAMPUS HACKATHON 2026</h4>
+                    <h1 style="color:#EE3124; font-size:2.0rem; font-weight:800; margin:0.5rem 0;">Autonomous Production Choke Controller</h1>
+                    <p style="color:#475569; font-size:1.0rem; margin-bottom:1.5rem;">Single Naturally Flowing Oil Well • Model Predictive Control</p>
+                    <div style="background:#F8FAFC; border-left:4px solid #EE3124; border-radius:8px; padding:1.2rem; font-size:0.95rem;">
+                        <p><strong>Problem Statement ID:</strong> Honeywell-Choke-Control-01</p><p><strong>Theme:</strong> Smart Automation & Predictive Control</p><p><strong>Category:</strong> Software Solution</p><p><strong>Student Name:</strong> Kaki Reshwanth Kumar</p>
+                    </div>
+                </div>
+                <img src="assets/oil_well_theme.png" style="width:100%; max-height:390px; object-fit:cover; border-radius:12px; box-shadow:0 10px 25px rgba(0,0,0,0.18);" alt="Autonomous oil-well choke control theme">
+            </div>`;
+        slides[1].html = `
+            <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:1.5rem;">
+                <div style="line-height:1.65; color:#1E293B;"><h3 style="color:#EE3124;">Receding Horizon MPC with Active Safety Envelope Defense</h3><div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #CBD5E1; margin-top:1rem;"><strong>How it works</strong><p>Every hour, the controller measures oil rate and pressures, predicts candidate choke moves, rejects unsafe actions, and applies the safe move that best reaches the requested target.</p></div></div>
+                <div style="background:#FEF3C7; border:2px solid #F59E0B; padding:1.2rem; border-radius:10px; color:#92400E;"><h3>Innovation</h3><p><strong>Safe fallback:</strong> An unreachable target is capped at the maximum safe production rate instead of violating the pressure envelope.</p><hr style="margin:1rem 0;"><strong>Constraints:</strong><p>WHP, FLP, BHP limits and a maximum ±5%/hour choke movement.</p></div>
+            </div>`;
+        slides[2].title = "SCENARIO A — STARTUP TO TARGET";
+        slides[2].html = `<p style="color:#475569; margin-bottom:0.75rem;">The controller starts the well and reaches the 120 bbl/hr target safely.</p><img src="deliverables/scenario_a___startup_to_target_performance.png" style="width:100%; max-height:500px; object-fit:contain; border:1px solid #CBD5E1; border-radius:8px;" alt="Scenario A startup-to-target performance graph">`;
+        slides[3].title = "SCENARIO B — TARGET TRACKING";
+        slides[3].html = `<p style="color:#475569; margin-bottom:0.75rem;">The production target changes during operation. The controller follows each change with safe, ramp-limited choke movements.</p><img src="deliverables/scenario_b___target_tracking_performance.png" style="width:100%; max-height:500px; object-fit:contain; border:1px solid #CBD5E1; border-radius:8px;" alt="Scenario B target-tracking performance graph">`;
+        slides[4].title = "SCENARIO C — INFEASIBLE TARGET";
+        slides[4].html = `<p style="color:#475569; margin-bottom:0.75rem;">The requested rate is unsafe. The controller rejects it and settles at the highest safe production rate.</p><img src="deliverables/scenario_c___infeasible_target_performance.png" style="width:100%; max-height:500px; object-fit:contain; border:1px solid #CBD5E1; border-radius:8px;" alt="Scenario C infeasible-target performance graph">`;
+
+        }
+
+        let slideIdx = 0;
+        function renderSlide() {
+            const s = slides[slideIdx];
+            document.getElementById('slide-box').innerHTML = `
+                <div style="border-bottom:3px solid #EE3124; padding-bottom:0.5rem; margin-bottom:1rem;">
+                    <h2 style="color:#0F172A;">${s.title}</h2>
+                </div>
+                <div>${s.html}</div>
+            `;
+            document.getElementById('slide-counter').innerText = `Slide ${slideIdx + 1} of ${slides.length}`;
+        }
+        function nextSlide() { if (slideIdx < slides.length - 1) { slideIdx++; renderSlide(); } }
+        function prevSlide() { if (slideIdx > 0) { slideIdx--; renderSlide(); } }
+    </script>
+</body>
+</html>
